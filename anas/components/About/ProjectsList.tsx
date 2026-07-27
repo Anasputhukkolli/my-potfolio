@@ -28,7 +28,7 @@ export default function ProjectsList() {
         .from("projects")
         .select("id, title, category, image, links, technologies")
         .order("created_at", { ascending: false })
-        .limit(3);
+        .limit(4);
 
       if (!error && data) {
         setProjects(

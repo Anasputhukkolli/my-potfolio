@@ -32,7 +32,7 @@ export default function AboutPage() {
 
         <h1 className="text-5xl font-black text-black leading-tight mb-3"
           style={{ fontFamily: "'Fredoka One', cursive" }}>
-          Muhammed Anas  
+          Anas asharaf  
         </h1>
         <p className="text-base font-bold text-gray-500 max-w-xl leading-relaxed">
           Full Stack & React Native developer — crafting thoughtful web and mobile experiences.

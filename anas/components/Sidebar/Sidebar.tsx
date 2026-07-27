@@ -263,7 +263,7 @@ export default function Sidebar() {
               color: "#111",
             }}
           >
-            Anas Puthukkolli
+            Anas asharaf
           </h1>
           <p
             style={{
