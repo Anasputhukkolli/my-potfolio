@@ -2,7 +2,7 @@ import { Dribbble, Github, Linkedin, Mail } from 'lucide-react';
 
 const socialLinks = [
   { name: 'GitHub',   url: 'https://github.com/anasputhukkolli',                        icon: Github,   external: true  },
-  { name: 'LinkedIn', url: 'https://www.linkedin.com/in/anas-puthukkolli-0718a1275/',   icon: Linkedin, external: true  },
+  { name: 'LinkedIn', url: 'https://www.linkedin.com/in/anas-puthukkolli/',   icon: Linkedin, external: true  },
   { name: 'Dribbble', url: 'https://dribbble.com/anasputhukkolli',                      icon: Dribbble, external: true  },
   { name: 'Email',    url: 'mailto:anasputhukkolli09@gmail.com',                        icon: Mail,     external: false },
 ];

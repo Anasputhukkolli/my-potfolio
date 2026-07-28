@@ -241,7 +241,7 @@ export default function PortfolioPage() {
           {[
             { label: "GitHub",   sub: "View repositories", icon: <Github size={18} />,    url: "https://github.com/anasputhukkolli" },
             { label: "Dribbble", sub: "Design shots",       icon: <ImageIcon size={18} />, url: "https://dribbble.com/anasputhukkolli" },
-            { label: "Figma",    sub: "Design files",       icon: <Figma size={18} />,     url: "https://figma.com/@yourusername" },
+            { label: "Figma",    sub: "Design files",       icon: <Figma size={18} />,     url: "http://kalkus.in/posters" },
           ].map(({ label, sub, icon, url }) => (
             <a key={label} href={url} target="_blank" rel="noopener noreferrer" className="connect-card">
               <span style={{ color: '#111' }}>{icon}</span>
