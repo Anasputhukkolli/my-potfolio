@@ -11,10 +11,18 @@ type Project = {
   title: string;
   category: string;
   image: string;
+  images?: string[];
   description: string;
   technologies: string[];
   links: Record<string, string>;
   created_at: string;
+  sort_order?: number | null;
+};
+
+type GalleryItem = {
+  file?: File;   // set when it's a newly picked file, not yet uploaded
+  url?: string;  // set when it's already an uploaded URL (from DB or uploaded this session)
+  preview: string;
 };
 
 const emptyForm = {
@@ -69,20 +77,56 @@ export default function AdminPage() {
     type: "success" | "error";
   } | null>(null);
 
-  // ── Image upload state ─────────────────────────────────────────────────
+  // ── Cover image upload state ───────────────────────────────────────────
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [imageFile, setImageFile] = useState<File | null>(null);
   const [imagePreview, setImagePreview] = useState<string>("");
   const [uploading, setUploading] = useState(false);
+
+  // ── Gallery (multiple images) upload state ─────────────────────────────
+  const galleryInputRef = useRef<HTMLInputElement>(null);
+  const [galleryItems, setGalleryItems] = useState<GalleryItem[]>([]);
+  const [uploadingGallery, setUploadingGallery] = useState(false);
+  const [draggedIndex, setDraggedIndex] = useState<number | null>(null);
+
+  // ── Project list reordering state ───────────────────────────────────────
+  const [draggedProjectIndex, setDraggedProjectIndex] = useState<number | null>(null);
+  const [reordering, setReordering] = useState(false);
 
   async function fetchProjects() {
     setLoading(true);
     const { data } = await supabase
       .from("projects")
       .select("*")
+      .order("sort_order", { ascending: true, nullsFirst: false })
       .order("created_at", { ascending: false });
     setProjects((data as Project[]) ?? []);
     setLoading(false);
+  }
+
+  // ── Reorder the project list and persist the new order to Supabase ─────
+  async function moveProject(from: number, to: number) {
+    if (to < 0 || to >= projects.length) return;
+    const reordered = [...projects];
+    const [moved] = reordered.splice(from, 1);
+    reordered.splice(to, 0, moved);
+    setProjects(reordered); // optimistic UI update
+
+    setReordering(true);
+    const { error } = await Promise.all(
+      reordered.map((p, idx) =>
+        supabase.from("projects").update({ sort_order: idx }).eq("id", p.id)
+      )
+    ).then(
+      () => ({ error: null }),
+      (err) => ({ error: err })
+    );
+    setReordering(false);
+
+    if (error) {
+      showToast("Failed to save new order", "error");
+      fetchProjects(); // re-sync with DB on failure
+    }
   }
 
   useEffect(() => {
@@ -94,7 +138,7 @@ export default function AdminPage() {
     setTimeout(() => setToast(null), 3000);
   }
 
-  // ── Handle file pick ───────────────────────────────────────────────────
+  // ── Handle cover file pick ─────────────────────────────────────────────
   function handleFilePick(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
@@ -103,7 +147,7 @@ export default function AdminPage() {
     setForm((f) => ({ ...f, image: "" })); // clear old URL until uploaded
   }
 
-  // ── Upload image to Supabase Storage ──────────────────────────────────
+  // ── Upload cover image to Supabase Storage ─────────────────────────────
   async function uploadImage(): Promise<string | null> {
     if (!imageFile) return form.image || null;
     setUploading(true);
@@ -127,6 +171,70 @@ export default function AdminPage() {
     return json.url;
   }
 
+  // ── Gallery: add files (from picker or drop) ───────────────────────────
+  function addGalleryFiles(files: FileList | File[]) {
+    const picked = Array.from(files).filter((f) => f.type.startsWith("image/"));
+    if (picked.length === 0) return;
+    const items: GalleryItem[] = picked.map((file) => ({
+      file,
+      preview: URL.createObjectURL(file),
+    }));
+    setGalleryItems((prev) => [...prev, ...items]);
+  }
+
+  function handleGalleryPick(e: React.ChangeEvent<HTMLInputElement>) {
+    if (e.target.files) addGalleryFiles(e.target.files);
+    e.target.value = ""; // allow picking the same file again later
+  }
+
+  function removeGalleryItem(index: number) {
+    setGalleryItems((prev) => {
+      const item = prev[index];
+      if (item.file && item.preview) URL.revokeObjectURL(item.preview);
+      return prev.filter((_, i) => i !== index);
+    });
+  }
+
+  // ── Reorder gallery items (drag-and-drop or arrow buttons) ─────────────
+  function moveGalleryItem(from: number, to: number) {
+    setGalleryItems((prev) => {
+      if (to < 0 || to >= prev.length) return prev;
+      const next = [...prev];
+      const [moved] = next.splice(from, 1);
+      next.splice(to, 0, moved);
+      return next;
+    });
+  }
+
+  // ── Upload every new gallery file, keep already-uploaded URLs as-is ────
+  async function uploadGalleryImages(): Promise<string[] | null> {
+    if (galleryItems.length === 0) return [];
+    setUploadingGallery(true);
+    const urls: string[] = [];
+
+    for (const item of galleryItems) {
+      if (item.url && !item.file) {
+        urls.push(item.url);
+        continue;
+      }
+      if (item.file) {
+        const fd = new FormData();
+        fd.append("file", item.file);
+        const res = await fetch("/api/upload", { method: "POST", body: fd });
+        const json = await res.json();
+        if (!res.ok) {
+          setUploadingGallery(false);
+          showToast("Gallery image upload failed: " + json.error, "error");
+          return null;
+        }
+        urls.push(json.url);
+      }
+    }
+
+    setUploadingGallery(false);
+    return urls;
+  }
+
   // ── Save project ───────────────────────────────────────────────────────
   async function handleSave() {
     if (!form.title.trim()) return showToast("Title is required", "error");
@@ -140,10 +248,17 @@ export default function AdminPage() {
       return;
     }
 
+    const galleryUrls = await uploadGalleryImages();
+    if (galleryUrls === null) {
+      setSaving(false);
+      return;
+    }
+
     const payload = {
       title: form.title.trim(),
       category: form.category.trim(),
       image: imageUrl,
+      images: galleryUrls,
       description: form.description.trim(),
       technologies: form.technologies
         .split(",")
@@ -158,7 +273,9 @@ export default function AdminPage() {
 
     const { error } = editId
       ? await supabase.from("projects").update(payload).eq("id", editId)
-      : await supabase.from("projects").insert(payload);
+      : await supabase
+          .from("projects")
+          .insert({ ...payload, sort_order: projects.length });
 
     setSaving(false);
     if (error) return showToast(error.message, "error");
@@ -174,6 +291,11 @@ export default function AdminPage() {
     setImageFile(null);
     setImagePreview("");
     if (fileInputRef.current) fileInputRef.current.value = "";
+    galleryItems.forEach((item) => {
+      if (item.file && item.preview) URL.revokeObjectURL(item.preview);
+    });
+    setGalleryItems([]);
+    if (galleryInputRef.current) galleryInputRef.current.value = "";
   }
 
   function handleEdit(p: Project) {
@@ -190,6 +312,7 @@ export default function AdminPage() {
     });
     setImagePreview(p.image ?? "");
     setImageFile(null);
+    setGalleryItems((p.images ?? []).map((url) => ({ url, preview: url })));
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -441,9 +564,9 @@ export default function AdminPage() {
               </select>
             </div>
 
-            {/* ── Image Upload ── */}
+            {/* ── Cover Image Upload ── */}
             <div style={{ gridColumn: "1 / -1" }}>
-              <label style={labelStyle}>Project Image *</label>
+              <label style={labelStyle}>Project Image (cover) *</label>
 
               {/* Drop zone */}
               <div
@@ -590,6 +713,212 @@ export default function AdminPage() {
               )}
             </div>
 
+            {/* ── Gallery Images Upload (multiple) ── */}
+            <div style={{ gridColumn: "1 / -1" }}>
+              <label style={labelStyle}>
+                Gallery images (optional — shown in the popup)
+              </label>
+
+              <div
+                style={{
+                  display: "flex",
+                  flexWrap: "wrap",
+                  gap: 10,
+                }}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  // Only treat as a file-drop if nothing is mid-reorder
+                  if (draggedIndex === null && e.dataTransfer.files) {
+                    addGalleryFiles(e.dataTransfer.files);
+                  }
+                }}
+              >
+                {galleryItems.map((item, i) => (
+                  <div
+                    key={i}
+                    draggable
+                    onDragStart={() => setDraggedIndex(i)}
+                    onDragEnd={() => setDraggedIndex(null)}
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={(e) => {
+                      e.preventDefault();
+                      e.stopPropagation();
+                      if (draggedIndex !== null && draggedIndex !== i) {
+                        moveGalleryItem(draggedIndex, i);
+                      }
+                      setDraggedIndex(null);
+                    }}
+                    style={{
+                      position: "relative",
+                      width: 84,
+                      height: 84,
+                      borderRadius: 12,
+                      overflow: "hidden",
+                      border: "2.5px solid #111",
+                      boxShadow: "2px 2px 0 #111",
+                      flexShrink: 0,
+                      background: "#f5f5f5",
+                      cursor: "grab",
+                      opacity: draggedIndex === i ? 0.4 : 1,
+                    }}
+                  >
+                    <img
+                      src={item.preview}
+                      alt=""
+                      draggable={false}
+                      style={{ width: "100%", height: "100%", objectFit: "cover", pointerEvents: "none" }}
+                    />
+
+                    {/* Order number badge */}
+                    <span
+                      style={{
+                        position: "absolute",
+                        top: 4,
+                        left: 4,
+                        minWidth: 18,
+                        height: 18,
+                        borderRadius: 6,
+                        background: "#FFE033",
+                        border: "1.5px solid #111",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        fontSize: 10,
+                        padding: "0 3px",
+                        ...fredoka,
+                        color: "#111",
+                      }}
+                    >
+                      {i + 1}
+                    </span>
+
+                    {/* Remove */}
+                    <button
+                      onClick={() => removeGalleryItem(i)}
+                      aria-label="Remove image"
+                      style={{
+                        position: "absolute",
+                        top: 4,
+                        right: 4,
+                        width: 20,
+                        height: 20,
+                        borderRadius: "50%",
+                        background: "#fff",
+                        border: "2px solid #111",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        cursor: "pointer",
+                        fontSize: 11,
+                        lineHeight: 1,
+                        padding: 0,
+                        ...fredoka,
+                      }}
+                    >
+                      ×
+                    </button>
+
+                    {/* Move left / right */}
+                    <div
+                      style={{
+                        position: "absolute",
+                        bottom: 4,
+                        left: 4,
+                        right: 4,
+                        display: "flex",
+                        justifyContent: "space-between",
+                      }}
+                    >
+                      <button
+                        onClick={() => moveGalleryItem(i, i - 1)}
+                        disabled={i === 0}
+                        aria-label="Move earlier"
+                        style={{
+                          width: 20,
+                          height: 20,
+                          borderRadius: 6,
+                          background: "#fff",
+                          border: "1.5px solid #111",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          cursor: i === 0 ? "default" : "pointer",
+                          opacity: i === 0 ? 0.35 : 1,
+                          fontSize: 10,
+                          lineHeight: 1,
+                          padding: 0,
+                          ...fredoka,
+                        }}
+                      >
+                        ‹
+                      </button>
+                      <button
+                        onClick={() => moveGalleryItem(i, i + 1)}
+                        disabled={i === galleryItems.length - 1}
+                        aria-label="Move later"
+                        style={{
+                          width: 20,
+                          height: 20,
+                          borderRadius: 6,
+                          background: "#fff",
+                          border: "1.5px solid #111",
+                          display: "flex",
+                          alignItems: "center",
+                          justifyContent: "center",
+                          cursor: i === galleryItems.length - 1 ? "default" : "pointer",
+                          opacity: i === galleryItems.length - 1 ? 0.35 : 1,
+                          fontSize: 10,
+                          lineHeight: 1,
+                          padding: 0,
+                          ...fredoka,
+                        }}
+                      >
+                        ›
+                      </button>
+                    </div>
+                  </div>
+                ))}
+
+                {/* Add-more tile */}
+                <div
+                  onClick={() => galleryInputRef.current?.click()}
+                  style={{
+                    width: 84,
+                    height: 84,
+                    borderRadius: 12,
+                    border: "2.5px dashed #111",
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "center",
+                    cursor: "pointer",
+                    flexShrink: 0,
+                    background: "#fafafa",
+                    ...fredoka,
+                    fontSize: 22,
+                    color: "#888",
+                  }}
+                >
+                  +
+                </div>
+              </div>
+
+              <input
+                ref={galleryInputRef}
+                type="file"
+                accept="image/*"
+                multiple
+                style={{ display: "none" }}
+                onChange={handleGalleryPick}
+              />
+
+              <p style={{ ...fredoka, fontSize: 11, color: "#bbb", margin: "8px 0 0" }}>
+                {galleryItems.length > 0
+                  ? `${galleryItems.length} image${galleryItems.length > 1 ? "s" : ""} · drag a thumbnail to reorder, or use ‹ › to move it — order shown here is the order it'll appear in the popup.`
+                  : "Click the + tile or drag multiple images in. These show as a gallery in the project popup, alongside the cover image."}
+              </p>
+            </div>
+
             {/* Description */}
             <div style={{ gridColumn: "1 / -1" }}>
               <label style={labelStyle}>Description</label>
@@ -656,7 +985,7 @@ export default function AdminPage() {
           <div style={{ display: "flex", gap: 12, marginTop: 24 }}>
             <button
               onClick={handleSave}
-              disabled={saving || uploading}
+              disabled={saving || uploading || uploadingGallery}
               style={{
                 ...fredoka,
                 fontSize: 14,
@@ -666,16 +995,18 @@ export default function AdminPage() {
                 padding: "11px 28px",
                 cursor: "pointer",
                 boxShadow: "3px 3px 0 #111",
-                opacity: saving || uploading ? 0.6 : 1,
+                opacity: saving || uploading || uploadingGallery ? 0.6 : 1,
               }}
             >
               {uploading
                 ? "Uploading image…"
-                : saving
-                  ? "Saving…"
-                  : editId
-                    ? "Update project"
-                    : "Add project"}
+                : uploadingGallery
+                  ? "Uploading gallery…"
+                  : saving
+                    ? "Saving…"
+                    : editId
+                      ? "Update project"
+                      : "Add project"}
             </button>
             {editId && (
               <button
@@ -698,9 +1029,20 @@ export default function AdminPage() {
         </div>
 
         {/* ── Project list ── */}
-        <h2 style={{ ...fredoka, fontSize: 20, marginBottom: 16 }}>
-          All projects ({projects.length})
-        </h2>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 16 }}>
+          <h2 style={{ ...fredoka, fontSize: 20, margin: 0 }}>
+            All projects ({projects.length})
+          </h2>
+          {reordering && (
+            <span style={{ ...fredoka, fontSize: 11, color: "#aaa" }}>saving order…</span>
+          )}
+        </div>
+
+        {!loading && projects.length > 0 && (
+          <p style={{ ...fredoka, fontSize: 11, color: "#bbb", marginBottom: 12 }}>
+            Drag a card (or use ‹ ›) to reorder — the top card shows first on your live portfolio.
+          </p>
+        )}
 
         {loading ? (
           <p style={{ ...fredoka, color: "#aaa" }}>Loading…</p>
@@ -710,9 +1052,20 @@ export default function AdminPage() {
           </p>
         ) : (
           <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
-            {projects.map((p) => (
+            {projects.map((p, i) => (
               <div
                 key={p.id}
+                draggable
+                onDragStart={() => setDraggedProjectIndex(i)}
+                onDragEnd={() => setDraggedProjectIndex(null)}
+                onDragOver={(e) => e.preventDefault()}
+                onDrop={(e) => {
+                  e.preventDefault();
+                  if (draggedProjectIndex !== null && draggedProjectIndex !== i) {
+                    moveProject(draggedProjectIndex, i);
+                  }
+                  setDraggedProjectIndex(null);
+                }}
                 style={{
                   display: "flex",
                   alignItems: "center",
@@ -722,8 +1075,79 @@ export default function AdminPage() {
                   borderRadius: 16,
                   padding: "14px 18px",
                   boxShadow: "4px 4px 0 #111",
+                  cursor: "grab",
+                  opacity: draggedProjectIndex === i ? 0.4 : 1,
                 }}
               >
+                {/* Order number + move arrows */}
+                <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4, flexShrink: 0 }}>
+                  <span
+                    style={{
+                      minWidth: 22,
+                      height: 22,
+                      borderRadius: 7,
+                      background: "#FFE033",
+                      border: "2px solid #111",
+                      display: "flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      fontSize: 11,
+                      ...fredoka,
+                      color: "#111",
+                    }}
+                  >
+                    {i + 1}
+                  </span>
+                  <div style={{ display: "flex", gap: 3 }}>
+                    <button
+                      onClick={() => moveProject(i, i - 1)}
+                      disabled={i === 0}
+                      aria-label="Move up"
+                      style={{
+                        width: 20,
+                        height: 20,
+                        borderRadius: 6,
+                        background: "#fff",
+                        border: "1.5px solid #111",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        cursor: i === 0 ? "default" : "pointer",
+                        opacity: i === 0 ? 0.35 : 1,
+                        fontSize: 10,
+                        lineHeight: 1,
+                        padding: 0,
+                        ...fredoka,
+                      }}
+                    >
+                      ‹
+                    </button>
+                    <button
+                      onClick={() => moveProject(i, i + 1)}
+                      disabled={i === projects.length - 1}
+                      aria-label="Move down"
+                      style={{
+                        width: 20,
+                        height: 20,
+                        borderRadius: 6,
+                        background: "#fff",
+                        border: "1.5px solid #111",
+                        display: "flex",
+                        alignItems: "center",
+                        justifyContent: "center",
+                        cursor: i === projects.length - 1 ? "default" : "pointer",
+                        opacity: i === projects.length - 1 ? 0.35 : 1,
+                        fontSize: 10,
+                        lineHeight: 1,
+                        padding: 0,
+                        ...fredoka,
+                      }}
+                    >
+                      ›
+                    </button>
+                  </div>
+                </div>
+
                 <div
                   style={{
                     width: 64,
@@ -738,10 +1162,12 @@ export default function AdminPage() {
                   <img
                     src={p.image}
                     alt={p.title}
+                    draggable={false}
                     style={{
                       width: "100%",
                       height: "100%",
                       objectFit: "cover",
+                      pointerEvents: "none",
                     }}
                   />
                 </div>
@@ -758,6 +1184,9 @@ export default function AdminPage() {
                     }}
                   >
                     {p.category} · {(p.technologies ?? []).join(", ")}
+                    {p.images && p.images.length > 0
+                      ? ` · ${p.images.length} gallery image${p.images.length > 1 ? "s" : ""}`
+                      : ""}
                   </p>
                 </div>
                 <div style={{ display: "flex", gap: 8, flexShrink: 0 }}>
