@@ -61,12 +61,14 @@ function Modal({ project, onClose }: { project: Project; onClose: () => void }) 
 
   return (
     <dialog ref={ref} onClose={onClose}
+      style={{ animation: 'pop .25s ease-out' }}
       onClick={(e) => e.target === e.currentTarget && onClose()}
       onKeyDown={(e) => {
         if (e.key === 'ArrowRight') step(1);
         if (e.key === 'ArrowLeft') step(-1);
       }}
-      className="m-auto max-h-[90vh] w-[min(48rem,94vw)] overflow-y-auto rounded-2xl border border-white/60 bg-[#fffaf0] p-0 text-black backdrop:bg-black/50 backdrop:backdrop-blur-sm">
+      className="m-auto motion-reduce:!animate-none max-h-[90vh] w-[min(48rem,94vw)] overflow-y-auto rounded-2xl border border-white/60 bg-[#fffaf0] p-0 text-black backdrop:bg-black/50 backdrop:backdrop-blur-sm">
+      <style>{`@keyframes pop { from { transform: translateY(16px); opacity: 0; } }`}</style>
       <div className="p-5">
         <div className="mb-4 flex items-center justify-between gap-4">
           <h2 className="text-3xl font-semibold leading-tight">{project.title}</h2>
