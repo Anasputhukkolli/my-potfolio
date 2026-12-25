@@ -1,5 +1,8 @@
-import { redirect } from 'next/navigation';
+import type { Metadata } from 'next';
+import Hero from '@/components/About/Hero';
 
-export default function Home() {
-  redirect('/about');
+export const metadata: Metadata = { title: 'Anas Asharaf | Portfolio' };
+
+export default function HomePage() {
+  return <Hero />;
 }

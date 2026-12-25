@@ -1,10 +1,8 @@
-"use client";
+'use client';
 
-import { useState, useEffect } from "react";
-import { ExternalLink, Github, Figma, Play, Image as ImageIcon, Loader2, X, ChevronLeft, ChevronRight } from "lucide-react";
-import { supabase } from "@/lib/supabase";
-
-const fredoka = { fontFamily: "'Fredoka One', cursive" } as const;
+import { useState, useEffect, useRef } from 'react';
+import { X } from 'lucide-react';
+import { supabase } from '@/lib/supabase';
 
 type Project = {
   id: number;
@@ -17,427 +15,190 @@ type Project = {
   links: Record<string, string>;
 };
 
-function ensureHttps(url: string): string {
-  if (!url || url === '#') return '#';
-  if (url.startsWith('http://') || url.startsWith('https://')) return url;
-  return 'https://' + url;
+const labels: Record<string, string> = {
+  github: 'GitHub', figma: 'Figma', video: 'Video', dribbble: 'Dribbble', live: 'Live site',
+};
+
+const connect = [
+  ['GitHub', 'https://github.com/anasputhukkolli'],
+  ['Dribbble', 'https://dribbble.com/anasputhukkolli'],
+  ['Figma', 'http://kalkus.in/posters'],
+];
+
+const focus = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
+const pill = `rounded-full border border-black px-5 py-2.5 text-sm font-semibold ${focus}`;
+const glass = 'rounded-2xl border border-white/60 bg-white/40 backdrop-blur-md';
+
+function withHttps(url: string) {
+  return !url || url === '#' ? '#' : /^https?:\/\//.test(url) ? url : `https://${url}`;
 }
 
-const getLinkIcon = (type: string) => {
-  switch (type) {
-    case "github":   return <Github size={13} />;
-    case "figma":    return <Figma size={13} />;
-    case "video":    return <Play size={13} />;
-    case "dribbble": return <ImageIcon size={13} />;
-    default:         return <ExternalLink size={13} />;
-  }
-};
+function Links({ links }: { links: Project['links'] }) {
+  return (
+    <div className="flex flex-wrap gap-2">
+      {Object.entries(links ?? {}).map(([type, url]) => (
+        <a key={type} href={withHttps(url)} target="_blank" rel="noopener noreferrer"
+          className={`${pill} hover:bg-black hover:text-white`}>
+          {labels[type] ?? 'Link'}
+        </a>
+      ))}
+    </div>
+  );
+}
 
-const getLinkLabel = (type: string) => {
-  switch (type) {
-    case "github":   return "GitHub";
-    case "figma":    return "Figma";
-    case "video":    return "Video";
-    case "dribbble": return "Dribbble";
-    case "live":     return "Live";
-    default:         return "Link";
-  }
-};
-
-function ProjectModal({ project, onClose }: { project: Project; onClose: () => void }) {
+function Modal({ project, onClose }: { project: Project; onClose: () => void }) {
+  const ref = useRef<HTMLDialogElement>(null);
   const gallery = [project.image, ...(project.images ?? [])].filter(Boolean);
-  const [activeIndex, setActiveIndex] = useState(0);
+  const [active, setActive] = useState(0);
 
   useEffect(() => {
-    setActiveIndex(0);
-  }, [project.id]);
+    ref.current?.showModal();
+    document.body.style.overflow = 'hidden';
+    return () => { document.body.style.overflow = ''; };
+  }, []);
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") onClose();
-      if (e.key === "ArrowRight") setActiveIndex((i) => (i + 1) % gallery.length);
-      if (e.key === "ArrowLeft") setActiveIndex((i) => (i - 1 + gallery.length) % gallery.length);
-    };
-    window.addEventListener("keydown", onKey);
-    document.body.style.overflow = "hidden";
-    return () => {
-      window.removeEventListener("keydown", onKey);
-      document.body.style.overflow = "";
-    };
-  }, [gallery.length, onClose]);
-
-  const liveEntry = Object.entries(project.links).find(([type]) => type === "live");
-  const otherLinks = Object.entries(project.links).filter(([type]) => type !== "live");
+  const step = (by: number) => setActive((i) => (i + by + gallery.length) % gallery.length);
 
   return (
-    <div
-      onClick={onClose}
-      style={{
-        position: "fixed", inset: 0, zIndex: 100,
-        background: "rgba(17,17,17,0.72)",
-        display: "flex", alignItems: "center", justifyContent: "center",
-        padding: 16, animation: "modal-fade .18s ease both",
+    <dialog ref={ref} onClose={onClose}
+      onClick={(e) => e.target === e.currentTarget && onClose()}
+      onKeyDown={(e) => {
+        if (e.key === 'ArrowRight') step(1);
+        if (e.key === 'ArrowLeft') step(-1);
       }}
-    >
-      <style>{`
-        @keyframes modal-fade { from { opacity: 0; } to { opacity: 1; } }
-        @keyframes modal-pop { from { opacity: 0; transform: translateY(12px) scale(.98); } to { opacity: 1; transform: translateY(0) scale(1); } }
-      `}</style>
-      <div
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          background: "#fff", border: "2.5px solid #111", borderRadius: 20,
-          boxShadow: "8px 8px 0 #111", maxWidth: 720, width: "100%",
-          maxHeight: "90vh", overflowY: "auto",
-          animation: "modal-pop .2s cubic-bezier(.34,1.56,.64,1) both",
-        }}
-      >
-        {/* Gallery */}
-        <div style={{ position: "relative", background: "#f5f5f5", borderBottom: "2.5px solid #111" }}>
-          <img
-            src={gallery[activeIndex]}
-            alt={project.title}
-            style={{ width: "100%", height: 340, objectFit: "cover", display: "block" }}
-          />
-
-          <button
-            onClick={onClose}
-            aria-label="Close"
-            style={{
-              position: "absolute", top: 12, right: 12,
-              width: 34, height: 34, borderRadius: "50%",
-              background: "#fff", border: "2.5px solid #111", boxShadow: "2px 2px 0 #111",
-              display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer",
-            }}
-          >
-            <X size={16} />
+      className="m-auto max-h-[90vh] w-[min(48rem,94vw)] overflow-y-auto rounded-2xl border border-white/60 bg-[#fffaf0] p-0 text-black backdrop:bg-black/50 backdrop:backdrop-blur-sm">
+      <div className="p-5">
+        <div className="mb-4 flex items-center justify-between gap-4">
+          <h2 className="text-3xl font-semibold leading-tight">{project.title}</h2>
+          <button onClick={onClose} aria-label="Close" className={`shrink-0 rounded-full bg-black p-3 text-white ${focus}`}>
+            <X size={18} />
           </button>
-
-          <span style={{
-            position: "absolute", top: 12, left: 12,
-            ...fredoka, fontSize: 10,
-            background: "#FFE033", border: "2px solid #111",
-            borderRadius: 8, padding: "3px 10px",
-            boxShadow: "2px 2px 0 #111", color: "#111", letterSpacing: ".06em",
-          }}>
-            {project.category}
-          </span>
-
-          {gallery.length > 1 && (
-            <>
-              <button
-                onClick={() => setActiveIndex((i) => (i - 1 + gallery.length) % gallery.length)}
-                aria-label="Previous image"
-                style={{
-                  position: "absolute", top: "50%", left: 12, transform: "translateY(-50%)",
-                  width: 34, height: 34, borderRadius: "50%",
-                  background: "#fff", border: "2.5px solid #111", boxShadow: "2px 2px 0 #111",
-                  display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer",
-                }}
-              >
-                <ChevronLeft size={16} />
-              </button>
-              <button
-                onClick={() => setActiveIndex((i) => (i + 1) % gallery.length)}
-                aria-label="Next image"
-                style={{
-                  position: "absolute", top: "50%", right: 12, transform: "translateY(-50%)",
-                  width: 34, height: 34, borderRadius: "50%",
-                  background: "#fff", border: "2.5px solid #111", boxShadow: "2px 2px 0 #111",
-                  display: "flex", alignItems: "center", justifyContent: "center", cursor: "pointer",
-                }}
-              >
-                <ChevronRight size={16} />
-              </button>
-            </>
-          )}
         </div>
-
-        {/* Thumbnails */}
+        <img src={gallery[active]} alt={project.title}
+          className="max-h-96 w-full rounded-xl bg-white object-contain" />
         {gallery.length > 1 && (
-          <div style={{ display: "flex", gap: 8, padding: "12px 20px 0", overflowX: "auto" }}>
+          <div className="mt-3 flex gap-2 overflow-x-auto p-1">
             {gallery.map((src, i) => (
-              <button
-                key={i}
-                onClick={() => setActiveIndex(i)}
-                style={{
-                  flexShrink: 0, width: 56, height: 56, borderRadius: 10,
-                  border: i === activeIndex ? "2.5px solid #111" : "2.5px solid #ddd",
-                  boxShadow: i === activeIndex ? "2px 2px 0 #111" : "none",
-                  overflow: "hidden", padding: 0, cursor: "pointer", background: "#f5f5f5",
-                }}
-              >
-                <img src={src} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
+              <button key={i} onClick={() => setActive(i)} aria-label={`Image ${i + 1}`}
+                className={`size-16 shrink-0 overflow-hidden rounded-lg border-2 ${focus} ${i === active ? 'border-black' : 'border-transparent'}`}>
+                <img src={src} alt="" className="size-full object-cover" />
               </button>
             ))}
           </div>
         )}
-
-        {/* Content */}
-        <div style={{ padding: "18px 20px 24px", display: "flex", flexDirection: "column", gap: 14 }}>
-          <h2 style={{ ...fredoka, fontSize: 26, color: "#111", margin: 0 }}>{project.title}</h2>
-
-          <p style={{ fontSize: 14, fontWeight: 700, color: "#555", lineHeight: 1.6, margin: 0 }}>
-            {project.description}
-          </p>
-
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-            {project.technologies.map((tech) => (
-              <span key={tech} className="port-tag">{tech}</span>
-            ))}
-          </div>
-
-          <div style={{ display: "flex", flexWrap: "wrap", gap: 10, paddingTop: 6, borderTop: "2px solid #eee" }}>
-            {liveEntry && (
-              <a
-                href={ensureHttps(liveEntry[1])}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{
-                  display: "inline-flex", alignItems: "center", gap: 8,
-                  ...fredoka, fontSize: 13, color: "#111", textDecoration: "none",
-                  background: "#FFE033", border: "2.5px solid #111", borderRadius: 10,
-                  padding: "9px 18px", boxShadow: "3px 3px 0 #111",
-                }}
-              >
-                <ExternalLink size={14} /> View Live
-              </a>
-            )}
-            {otherLinks.map(([type, url]) => (
-              <a key={type} href={ensureHttps(url)} target="_blank" rel="noopener noreferrer" className="link-btn">
-                {getLinkIcon(type)}
-                {getLinkLabel(type)}
-              </a>
-            ))}
-          </div>
-        </div>
+        <p className="my-4 leading-relaxed">{project.description}</p>
+        <ul className="mb-4 flex flex-wrap gap-2 text-xs font-semibold">
+          {project.technologies?.map((t) => <li key={t} className="rounded-full bg-white px-3 py-1">{t}</li>)}
+        </ul>
+        <Links links={project.links} />
       </div>
-    </div>
+    </dialog>
   );
 }
 
 export default function PortfolioPage() {
   const [projects, setProjects] = useState<Project[]>([]);
-  const [activeCategory, setActiveCategory] = useState("All");
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
-  const [selectedProject, setSelectedProject] = useState<Project | null>(null);
+  const [category, setCategory] = useState('All');
+  const [status, setStatus] = useState<'loading' | 'error' | 'ready'>('loading');
+  const [selected, setSelected] = useState<Project | null>(null);
+
+  const [index, setIndex] = useState(0);
+  const startX = useRef(0);
+  const swiped = useRef(false);
 
   useEffect(() => {
-    async function fetchProjects() {
-      setLoading(true);
-      const { data, error } = await supabase
-        .from("projects")
-        .select("*")
-        .order("sort_order", { ascending: true, nullsFirst: false })
-        .order("created_at", { ascending: false });
-
-      if (error) {
-        setError("Failed to load projects.");
-      } else {
+    supabase.from('projects').select('*')
+      .order('sort_order', { ascending: true, nullsFirst: false })
+      .order('created_at', { ascending: false })
+      .then(({ data, error }) => {
+        if (error) return setStatus('error');
         setProjects(data as Project[]);
-      }
-      setLoading(false);
-    }
-    fetchProjects();
+        setStatus('ready');
+      });
   }, []);
 
-  const categories = ["All", ...Array.from(new Set(projects.map((p) => p.category)))];
-
-  const filteredProjects =
-    activeCategory === "All"
-      ? projects
-      : projects.filter((p) => p.category === activeCategory);
+  const categories = ['All', ...new Set(projects.map((p) => p.category))];
+  const shown = category === 'All' ? projects : projects.filter((p) => p.category === category);
+  const current = shown[index];
+  const move = (by: number) =>
+    setIndex((i) => Math.min(Math.max(i + by, 0), shown.length - 1));
 
   return (
-    <article className="min-h-screen bg-white px-6 max-w-5xl mx-auto"
-      style={{ fontFamily: "'Nunito', sans-serif" }}>
-
-      <style>{`
-        @import url('https://fonts.googleapis.com/css2?family=Fredoka+One&family=Nunito:wght@700;800;900&display=swap');
-        @keyframes fade-up {
-          from { opacity: 0; transform: translateY(16px); }
-          to   { opacity: 1; transform: translateY(0); }
-        }
-        .port-card {
-          display: flex; flex-direction: column;
-          border: 2.5px solid #111; border-radius: 18px;
-          overflow: hidden; box-shadow: 5px 5px 0 #111;
-          background: #fff; cursor: pointer;
-          transition: transform .18s cubic-bezier(.34,1.56,.64,1), box-shadow .18s;
-          animation: fade-up .4s ease both;
-        }
-        .port-card:hover { transform: translate(-3px,-3px); box-shadow: 8px 8px 0 #111; }
-        .port-tag {
-          font-family: 'Fredoka One', cursive; font-size: 11px;
-          background: #FFE033; border: 2px solid #111;
-          border-radius: 8px; padding: 3px 9px; color: #111; box-shadow: 2px 2px 0 #111;
-        }
-        .filter-btn {
-          font-family: 'Fredoka One', cursive; font-size: 12px;
-          letter-spacing: .04em; padding: 7px 16px;
-          border-radius: 10px; border: 2.5px solid #111;
-          cursor: pointer;
-          transition: transform .15s, box-shadow .15s, background .15s;
-          box-shadow: 3px 3px 0 #111;
-        }
-        .filter-btn:hover { transform: translate(-1px,-1px); box-shadow: 4px 4px 0 #111; }
-        .connect-card {
-          display: flex; align-items: center; gap: 12px;
-          border: 2.5px solid #111; border-radius: 14px;
-          padding: 14px 18px; box-shadow: 4px 4px 0 #111;
-          background: #fff; text-decoration: none;
-          transition: transform .18s cubic-bezier(.34,1.56,.64,1), box-shadow .18s, background .18s;
-        }
-        .connect-card:hover { transform: translate(-2px,-2px); box-shadow: 6px 6px 0 #111; background: #FFE033; }
-        .link-btn {
-          display: inline-flex; align-items: center; gap: 6px;
-          font-family: 'Fredoka One', cursive; font-size: 12px;
-          color: #111; text-decoration: none; background: #fff;
-          border: 2px solid #111; border-radius: 8px;
-          padding: 4px 10px; box-shadow: 2px 2px 0 #111;
-          transition: background .15s, transform .15s, box-shadow .15s;
-        }
-        .link-btn:hover { background: #FFE033; transform: translate(-1px,-1px); box-shadow: 3px 3px 0 #111; }
-      `}</style>
-
-      {/* Header */}
-      <header className="mb-10" style={{ animation: 'fade-up .4s ease both' }}>
-        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full mb-4"
-          style={{ background: '#FFE033', border: '2px solid #111', boxShadow: '3px 3px 0 #111' }}>
-          <span style={{ ...fredoka, fontSize: 11, letterSpacing: '.12em', textTransform: 'uppercase' }}>Work</span>
-        </div>
-        <h1 style={{ ...fredoka, fontSize: 48, color: '#111', lineHeight: 1.05, margin: 0 }}>Portfolio</h1>
-        <p style={{ ...fredoka, fontSize: 15, color: '#888', marginTop: 8 }}>Projects, designs and experiments.</p>
-      </header>
-
-      <div style={{ height: 3, background: '#111', borderRadius: 2, marginBottom: 28 }} />
-
-      {/* Filter tabs */}
-      {!loading && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginBottom: 24 }}>
-          {categories.map((cat) => (
-            <button
-              key={cat}
-              className="filter-btn"
-              onClick={() => setActiveCategory(cat)}
-              style={{
-                background: activeCategory === cat ? '#FFE033' : '#fff',
-                fontWeight: activeCategory === cat ? 900 : 700,
-              }}
-            >
-              {cat}
-            </button>
-          ))}
-        </div>
-      )}
-
-      {/* Loading */}
-      {loading && (
-        <div style={{ display: 'flex', justifyContent: 'center', padding: '60px 0' }}>
-          <Loader2 size={28} style={{ animation: 'spin 1s linear infinite', color: '#aaa' }} />
-        </div>
-      )}
-
-      {/* Error */}
-      {error && (
-        <div style={{ padding: '40px 0', textAlign: 'center', ...fredoka, color: '#e55', fontSize: 14 }}>
-          {error}
-        </div>
-      )}
-
-      {/* Projects grid */}
-      {!loading && !error && (
-        filteredProjects.length > 0 ? (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5 mb-16">
-            {filteredProjects.map((project, i) => (
-              <div
-                key={project.id}
-                className="port-card"
-                style={{ animationDelay: `${i * 0.08}s` }}
-                onClick={() => setSelectedProject(project)}
-              >
-                <div style={{ position: 'relative', height: 180, overflow: 'hidden', borderBottom: '2.5px solid #111', background: '#f5f5f5' }}>
-                  <img src={project.image} alt={project.title} className="w-full h-full object-cover" />
-                  <span style={{
-                    position: 'absolute', top: 10, left: 10,
-                    ...fredoka, fontSize: 10,
-                    background: '#FFE033', border: '2px solid #111',
-                    borderRadius: 8, padding: '3px 10px',
-                    boxShadow: '2px 2px 0 #111', color: '#111', letterSpacing: '.06em',
-                  }}>
-                    {project.category}
-                  </span>
-                </div>
-
-                <div style={{ padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 10, flex: 1 }}>
-                  <div>
-                    <h3 style={{ ...fredoka, fontSize: 16, color: '#111', margin: 0 }}>{project.title}</h3>
-                    <p style={{ fontSize: 12, fontWeight: 700, color: '#888', marginTop: 4, lineHeight: 1.5 }}
-                      className="line-clamp-2">{project.description}</p>
-                  </div>
-
-                  <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-                    {project.technologies.map((tech) => (
-                      <span key={tech} className="port-tag">{tech}</span>
-                    ))}
-                  </div>
-
-                  <div style={{ display: 'flex', gap: 8, marginTop: 'auto', paddingTop: 10, borderTop: '2px solid #eee' }}>
-                    {Object.entries(project.links).map(([type, url]) => (
-                      <a
-                        key={type}
-                        href={ensureHttps(url)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="link-btn"
-                        onClick={(e) => e.stopPropagation()}
-                      >
-                        {getLinkIcon(type)}
-                        {getLinkLabel(type)}
-                      </a>
-                    ))}
-                  </div>
-                </div>
-              </div>
+    <article className="h-dvh overflow-hidden bg-[radial-gradient(circle_at_50%_40%,#fff27a,#ffd60a_55%,#f2a900)] text-black">
+      <div className="mx-auto flex h-full max-w-7xl flex-col px-5 pb-20 pt-5 lg:px-[4%] lg:pb-24">
+        <header className="flex shrink-0 flex-col items-center gap-3 lg:flex-row lg:items-end lg:justify-between">
+          <h1 className="text-6xl font-semibold leading-none text-white sm:text-8xl">My work</h1>
+          <div className="flex max-w-full gap-2 overflow-x-auto p-1">
+            {categories.map((c) => (
+              <button key={c} onClick={() => { setCategory(c); setIndex(0); }} aria-pressed={category === c}
+                className={`${pill} shrink-0 ${category === c ? 'bg-black text-white' : ''}`}>
+                {c}
+              </button>
             ))}
           </div>
-        ) : (
-          <div style={{ padding: '60px 0', textAlign: 'center', ...fredoka, color: '#aaa', fontSize: 14 }}>
-            No projects in this category yet.
-          </div>
-        )
-      )}
+        </header>
 
-      <div style={{ height: 3, background: '#111', borderRadius: 2, marginBottom: 28 }} />
+        {status === 'loading' && <p className="py-20 text-center font-semibold">Loading projects…</p>}
+        {status === 'error' && <p className="py-20 text-center font-semibold">Projects did not load. Refresh the page.</p>}
+        {status === 'ready' && shown.length === 0 && <p className="py-20 text-center font-semibold">No projects yet.</p>}
 
-      {/* Connect section */}
-      <section>
-        <div className="inline-flex items-center gap-2 px-3 py-1.5 rounded-full mb-6"
-          style={{ background: '#FFE033', border: '2px solid #111', boxShadow: '3px 3px 0 #111' }}>
-          <span style={{ ...fredoka, fontSize: 11, letterSpacing: '.12em', textTransform: 'uppercase' }}>Find more work</span>
-        </div>
-        <div className="flex flex-wrap gap-3">
-          {[
-            { label: "GitHub",   sub: "View repositories", icon: <Github size={18} />,    url: "https://github.com/anasputhukkolli" },
-            { label: "Dribbble", sub: "Design shots",       icon: <ImageIcon size={18} />, url: "https://dribbble.com/anasputhukkolli" },
-            { label: "Figma",    sub: "Design files",       icon: <Figma size={18} />,     url: "http://kalkus.in/posters" },
-          ].map(({ label, sub, icon, url }) => (
-            <a key={label} href={url} target="_blank" rel="noopener noreferrer" className="connect-card">
-              <span style={{ color: '#111' }}>{icon}</span>
-              <div>
-                <p style={{ ...fredoka, fontSize: 14, color: '#111', margin: 0 }}>{label}</p>
-                <p style={{ ...fredoka, fontSize: 11, color: '#888', margin: 0 }}>{sub}</p>
+        {current && (
+          <div tabIndex={0} aria-roledescription="carousel"
+            onKeyDown={(e) => {
+              if (e.key === 'ArrowRight') move(1);
+              if (e.key === 'ArrowLeft') move(-1);
+            }}
+            className="mt-3 flex min-h-0 flex-1 flex-col">
+            <div className="relative min-h-0 flex-1 touch-pan-y overflow-hidden [perspective:1200px]"
+              onPointerDown={(e) => { startX.current = e.clientX; swiped.current = false; }}
+              onPointerUp={(e) => {
+                const dx = e.clientX - startX.current;
+                if (Math.abs(dx) > 40) { swiped.current = true; move(dx < 0 ? 1 : -1); }
+              }}>
+              {shown.map((p, i) => {
+                const off = i - index;
+                const far = Math.abs(off) > 2;
+                return (
+                  <button key={p.id} tabIndex={off ? -1 : 0} aria-hidden={far}
+                    aria-label={off ? `Show ${p.title}` : `Open ${p.title}`}
+                    onClick={() => { if (!swiped.current) off ? setIndex(i) : setSelected(p); }}
+                    className={`absolute left-1/2 top-1/2 aspect-video max-h-[90%] w-[76%] overflow-hidden rounded-2xl border border-white/60 bg-white p-1.5 shadow-xl transition-all duration-500 motion-reduce:transition-none sm:w-[60%] ${focus}`}
+                    style={{
+                      transform: `translate(-50%, -50%) translateX(${off * 45}%) rotateY(${-Math.sign(off) * 45}deg) scale(${off ? 0.8 : 1})`,
+                      zIndex: 10 - Math.abs(off),
+                      opacity: far ? 0 : 1,
+                      pointerEvents: far ? 'none' : 'auto',
+                    }}>
+                    <img src={p.image} alt="" draggable={false} className="size-full rounded-xl object-cover" />
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className={`${glass} mt-3 grid shrink-0 grid-cols-[minmax(0,1fr)] items-center gap-3 p-4 sm:grid-cols-[minmax(0,1fr)_auto]`} aria-live="polite">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold">{current.category}, {index + 1} of {shown.length}</p>
+                <h2 title={current.title} className="truncate text-2xl font-semibold sm:text-3xl">{current.title}</h2>
               </div>
-              <ExternalLink size={13} style={{ marginLeft: 4, color: '#aaa' }} />
+              <div className="flex items-center justify-between gap-2">
+                <button onClick={() => move(-1)} disabled={index === 0} aria-label="Previous" className={`${pill} disabled:opacity-30`}>←</button>
+                <button onClick={() => setSelected(current)} className={`${pill} flex-1 bg-black text-white`}>View details</button>
+                <button onClick={() => move(1)} disabled={index === shown.length - 1} aria-label="Next" className={`${pill} disabled:opacity-30`}>→</button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <footer className="mt-auto flex shrink-0 justify-center gap-6 pt-3 text-sm font-semibold lg:justify-end">
+          {connect.map(([name, url]) => (
+            <a key={name} href={url} target="_blank" rel="noopener noreferrer" className={`underline underline-offset-4 ${focus}`}>
+              {name}
             </a>
           ))}
-        </div>
-      </section>
+        </footer>
+      </div>
 
-      {selectedProject && (
-        <ProjectModal project={selectedProject} onClose={() => setSelectedProject(null)} />
-      )}
+      {selected && <Modal project={selected} onClose={() => setSelected(null)} />}
     </article>
   );
 }
