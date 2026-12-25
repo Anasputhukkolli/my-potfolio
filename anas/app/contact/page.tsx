@@ -1,11 +1,13 @@
 'use client';
 
+import Image from 'next/image';
+
 const EMAIL = 'anasputhukkolli09@gmail.com';
+const PHOTO = '/images/profile/anas1.png';
 
 const focus = 'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-black';
-const glass = 'rounded-2xl border border-white/60 bg-white/40 backdrop-blur-md';
 const field =
-  'mt-1 w-full rounded-xl border border-white bg-white/80 px-4 py-3 text-base font-normal outline-none focus:border-black focus:bg-white';
+  'w-full rounded-none border-b border-black/60 bg-transparent py-2 text-base outline-none placeholder:text-black/70 focus:border-b-2 focus:border-black';
 
 export default function ContactPage() {
   const send = (e: React.FormEvent<HTMLFormElement>) => {
@@ -16,53 +18,45 @@ export default function ContactPage() {
     window.location.href = `mailto:${EMAIL}?subject=${subject}&body=${body}`;
   };
 
-  const details = [
-    { label: 'Email', value: EMAIL, href: `mailto:${EMAIL}` },
-    { label: 'Phone', value: '+91 80******32', href: 'tel:+918089471732' },
-    { label: 'Location', value: 'Kerala, India' },
-  ];
-
   return (
-    <article className="min-h-dvh bg-[radial-gradient(circle_at_50%_40%,#fff27a,#ffd60a_55%,#f2a900)] text-black">
-      <div className="mx-auto grid min-h-dvh max-w-7xl content-center gap-8 px-5 pb-28 pt-8 lg:grid-cols-2 lg:gap-16 lg:px-[4%]">
-        <div className="min-w-0">
-          <h1 className="text-center text-6xl font-semibold leading-none text-white sm:text-8xl lg:text-left">
-            Let’s work together
-          </h1>
-          <p className="mx-auto mt-4 max-w-sm text-balance text-center text-2xl font-semibold leading-tight lg:mx-0 lg:text-left">
-            Open for freelance and full-time opportunities.
-          </p>
+    <section className="relative h-dvh overflow-y-auto overflow-x-hidden bg-[radial-gradient(circle_at_50%_40%,#fff27a,#ffd60a_55%,#f2a900)] text-black">
+      <div className="relative flex h-full min-h-[34rem] flex-col pb-20 pt-4 lg:pb-8">
+        <p className="shrink-0 text-center text-base font-semibold lg:px-[4%] lg:text-left lg:text-lg">Say hello</p>
 
-          <dl className={`${glass} mt-8 space-y-4 p-5`}>
-            {details.map((d) => (
-              <div key={d.label}>
-                <dt className="text-xs font-semibold text-black/60">{d.label}</dt>
-                <dd className="break-all text-lg font-semibold">
-                  {d.href ? <a href={d.href} className={`hover:underline ${focus}`}>{d.value}</a> : d.value}
-                </dd>
-              </div>
-            ))}
-          </dl>
+        <h1 className="shrink-0 px-[4%] pt-1 lg:px-[2%]">
+          <svg viewBox="0 0 1000 250" role="img" aria-label="Let’s talk" className="block max-h-[30vh] w-full fill-white">
+            <text x="0" y="220" textLength="1000" lengthAdjust="spacingAndGlyphs" fontSize="260">Let’s talk</text>
+          </svg>
+        </h1>
+
+        {/* photo overlaps the headline, like the hero */}
+        <div className="pointer-events-none relative -mt-5 min-h-0 flex-1 lg:absolute lg:inset-x-0 lg:bottom-0 lg:mt-0 lg:h-[78%]">
+          <Image src={PHOTO} alt="" fill priority sizes="100vw" className="object-contain object-bottom" />
+          <div className="absolute inset-x-0 bottom-0 h-1/3 bg-gradient-to-t from-[#ffc300] to-transparent" />
         </div>
 
-        <form onSubmit={send} className={`${glass} space-y-4 self-center p-5 sm:p-8`}>
-          <label className="block text-sm font-semibold">
-            Name
-            <input name="name" required autoComplete="name" className={field} />
-          </label>
-          <label className="block text-sm font-semibold">
-            Email
-            <input name="email" type="email" required autoComplete="email" className={field} />
-          </label>
-          <label className="block text-sm font-semibold">
-            Message
-            <textarea name="message" required rows={4} className={`${field} resize-none`} />
-          </label>
-          <button type="submit" className={`w-full rounded-full bg-black py-3 font-semibold text-white hover:bg-black/80 ${focus}`}>
-            Send message
-          </button>
+        <div className="relative shrink-0 px-5 lg:absolute lg:bottom-10 lg:left-[4%] lg:max-w-xs lg:px-0">
+          <h2 className="text-balance text-center text-xl font-semibold leading-tight lg:text-left lg:text-4xl">
+            Open for freelance and full-time work
+          </h2>
+          <p className="mt-2 hidden break-all text-sm font-semibold lg:block">
+            <a href={`mailto:${EMAIL}`} className={`underline underline-offset-4 ${focus}`}>{EMAIL}</a>
+            <span className="mt-1 block">Kerala, India</span>
+          </p>
+        </div>
+
+        <form onSubmit={send} className="relative mx-auto mt-2 w-full max-w-md shrink-0 px-5 lg:absolute lg:bottom-10 lg:right-[4%] lg:w-80 lg:rounded-2xl lg:border lg:border-white/60 lg:bg-white/40 lg:p-5 lg:backdrop-blur-md">
+          <div className="grid grid-cols-2 gap-x-4 lg:grid-cols-1">
+            <input name="name" required autoComplete="name" placeholder="Name" aria-label="Name" className={field} />
+            <input name="email" type="email" required autoComplete="email" placeholder="Email" aria-label="Email" className={field} />
+          </div>
+          <textarea name="message" required rows={1} placeholder="Message" aria-label="Message" className={`${field} resize-none lg:h-24`} />
+          <div className="mt-4 flex items-center justify-center gap-5 text-sm font-semibold">
+            <button type="submit" className={`rounded-full bg-black px-7 py-3 text-white ${focus}`}>Send message</button>
+            <a href="tel:+918089471732" className={`py-3 underline underline-offset-4 ${focus}`}>Call me</a>
+          </div>
         </form>
       </div>
-    </article>
+    </section>
   );
-} 
+}
